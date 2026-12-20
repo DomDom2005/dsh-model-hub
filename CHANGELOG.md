@@ -18,6 +18,10 @@ All notable changes to dsh-model-hub are listed here. The format follows
 - An Ollama Cloud model id (`:cloud` / `-cloud`) on a provider outside the built-in-pricing list (for example a gateway that forwards it to Ollama Cloud) is priced from the Ollama table as metered, also on a loopback base URL. A `prices.json` row still wins.
 - A call that is in DSH's ledger and also in an extra ledger (a metering proxy's log) is no longer counted twice: the extra ledger's row is dropped when its model id and output tokens match a DSH row within 5 seconds. `GET /spend` reports the dropped rows under `external.deduped`.
 
+### Fixed
+
+- DSH 0.3 compatibility: the Web UI's `connect-src 'self'` and Desktop's `dsh-app://app` origin no longer leave the Model hub panels reporting the host API as unreachable. The host mounts `/__dsh-model-hub` on DSH's authenticated webserver and the client prefers that same-origin route, falling back to the loopback port on older DSH versions. Desktop recognizes its backend origin, and provider sign-in resolves DSH's authorization service from the plugin's live context instead of a captured injection scope. The declared DSH range is now `>=0.2.2-rc.1 <0.4.0-0`.
+
 ## [3.0.0] - 2026-11-13
 
 Thanks to Mihail Turusov (sneakyjoeru) for pull requests #1, #3 and #4: the dock chip sizing, the opt-in plan stop and the dock chip tooltip.

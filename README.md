@@ -2,14 +2,14 @@
 
 [![CI](https://github.com/antonio-mastropaolo/dsh-model-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/antonio-mastropaolo/dsh-model-hub/actions/workflows/ci.yml)
 
-A plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH ≥ 0.2.2-rc.1) that adds a
+A plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH ≥ 0.2.2-rc.1 and < 0.4.0-0) that adds a
 **Model hub** to Settings → Models: provider accounts with DSH-native sign-in and a refresh watchdog, a per-model
 cost ledger with spend caps, prompt-cache checks, an optional GPU-server panel, and a `dsh-hub` CLI.
 (Formerly `dsh-anthropic-membership`, and in v2 `@local/dsh-model-hub`; see [Upgrading](#upgrading-from-localdsh-model-hub-v2).)
 
 ## Install
 
-Requirements: DSH ≥ 0.2.2-rc.1, the current `latest` release (`npm i -g @deepseek-ai/dsh`, which itself needs Node ≥ 24.9) and `pnpm` on your `PATH`
+Requirements: DSH ≥ 0.2.2-rc.1 and < 0.4.0-0, the current `latest` release (`npm i -g @deepseek-ai/dsh`, which itself needs Node ≥ 24.9) and `pnpm` on your `PATH`
 (`npm i -g pnpm`: `dsh plugin` installs plugins with it; CI uses pnpm 9). macOS or Linux. The `dsh-hub` CLI and the
 test suite run on Node ≥ 22.12. CI installs the packed tarball (the file that will be published, not the registry name) with
 the commands below on Ubuntu and macOS and checks the running host API ([`.github/scripts/install-smoke.sh`](.github/scripts/install-smoke.sh)).
@@ -37,8 +37,11 @@ dsh plugin --profile web add -w "file:$PWD"
   `git pull && dsh plugin --profile web add -w "file:$PWD"` (pnpm copies `file:` dependencies, so a pull alone does not reach DSH).
 - **Uninstall:** `dsh plugin --profile web remove -w dsh-model-hub`, then restart `dsh web`. Your ledger, caps and settings stay in
   `${DSH_HOME:-~/.dsh}/model-hub`; delete that folder too if you want them gone.
-- **Compatibility:** the package declares `engines.dsh` `>=0.2.2-rc.1 <0.3.0-0`. DSH refuses a bundle outside that range; to run it
+- **Compatibility:** the package declares `engines.dsh` `>=0.2.2-rc.1 <0.4.0-0`. DSH refuses a bundle outside that range; to run it
   anyway use `dsh plugin --profile web allow-version dsh-model-hub@<version> --dsh-version <exact> --accept-risk`.
+  DSH 0.3 serves its Web UI with `connect-src 'self'` and runs Desktop from `dsh-app://app`. The plugin mounts its
+  API at DSH's authenticated same-origin route `/__dsh-model-hub` and keeps the loopback API as the fallback for
+  older DSH versions that do not expose that route.
 - The plugin finds DSH's own packages in a standard `npm i -g` install (the global prefix of the Node running DSH,
   or through the `dsh` link). Otherwise set `DSH_NODE_MODULES` to the `node_modules` directory of the installed
   `@deepseek-ai/dsh` package. Without it the plugin still loads and costs, caps, cache
@@ -852,6 +855,11 @@ plugin: add the server's OpenAI-compatible `/v1/chat/completions` as a normal DS
 ## Security model
 
 - The host API listens on **127.0.0.1:8185 only** and checks the `Host` header (DNS-rebinding protection).
+- On DSH versions that expose `webServer`, the same API is also reachable through an authenticated prefix route on
+  DSH's own listener (`/__dsh-model-hub`). That route forwards only that prefix to 127.0.0.1:8185, requires a live
+  DSH session and does not open another listener. When DSH Desktop's protocol bridge removes `Origin`, the route
+  supplies the advertised origin of the DSH instance that serves the page. Responses carry that owning origin in
+  `x-dsh-model-hub-proxy-origin` so the Desktop UI can still detect a hub owned by another DSH instance.
 - A request carrying a disallowed `Origin` is refused, so **web pages cannot use it**. Allowed UI origins: DSH's
   default `http://127.0.0.1:3080` / `http://localhost:3080`, the origin DSH itself advertises (so a `dsh web --port N`
   works without configuration), plus `hub.allowedOrigins` / `DSH_HUB_ALLOWED_ORIGINS`.
@@ -909,7 +917,7 @@ plugin: add the server's OpenAI-compatible `/v1/chat/completions` as a normal DS
 | `GET /cache[?session=<id>]` | prompt-cache hit ratios (`"demo": true` added in demo mode) |
 | `GET /gpu/config`, `/gpu/gpus`, `/gpu/models`, `POST /gpu/switch`, `POST /gpu/unload` | the GPU server (proxied); `/rocco/*` are kept as aliases |
 
-**Port 8185 is fixed** (the browser half of the plugin cannot discover another). If a second DSH instance starts,
+**Port 8185 is the fixed hub port** (DSH 0.3's browser half reaches it through the same-origin route; older DSH versions call it directly). If a second DSH instance starts,
 its host logs that the port is in use and serves nothing; that instance's UI then reaches the *first* instance's hub.
 Its origin is normally not on the first one's allowlist, so the section says "Hub not reachable"; if you did allowlist it,
 the section shows a notice at its top (and the dock a pill, `other DSH's hub`) that the data belongs to the other instance. Every change (sign-in, GPU switch, refresh)
